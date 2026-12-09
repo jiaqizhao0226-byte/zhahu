@@ -38,6 +38,10 @@
 <div id="loading"><div>诈唬牌 · 单机</div><div id="bar"><div id="fill"></div></div><div id="hint">正在加载，第一次大约要半分钟…</div></div>
 <div id="rotate"><div class="phone"></div><div>请把手机横过来</div><div style="font-weight:400;font-size:15px;opacity:.7">（关掉手机的竖排方向锁定）</div></div>
 <div id="err"></div>
+<div id="wx" style="display:none;position:fixed;left:0;right:0;top:0;z-index:20;background:#ffd35c;color:#3a2a00;padding:10px 44px 10px 16px;font:15px/1.5 -apple-system,'PingFang SC',sans-serif">
+  在微信 / QQ 里可能打不开：点右上角 <b>···</b>，选 <b>「在浏览器打开」</b>（安卓用 Chrome 或手机自带浏览器）。
+  <span onclick="this.parentNode.style.display='none'" style="position:absolute;right:14px;top:8px;font-size:20px">×</span></div>
+<script>if (/MicroMessenger|QQ\//i.test(navigator.userAgent)) document.getElementById('wx').style.display = 'block';</script>
 <div id="fshint"><span class="x">×</span>想要全屏：点 Safari 下方或地址栏旁的<b>「分享」→「添加到主屏幕」</b>，以后从桌面的「诈唬牌」图标打开，就没有地址栏了。</div>
 <script>window.ZHAHU_SOLO_ONLY = true;</script>
 <script src="zhahu-solo.js"></script>
@@ -52,19 +56,51 @@
   };
   var script = document.createElement("script");
   script.src = "Build/WebGL.loader.js";
-  var PARTS = {"data":["Build/WebGL.data.unityweb.part0","Build/WebGL.data.unityweb.part1","Build/WebGL.data.unityweb.part2"]};
-  function joinParts(key) {
-    var names = PARTS[key];
-    if (!names) return Promise.resolve();
-    return Promise.all(names.map(function (n) { return fetch(n).then(function (r) { if (!r.ok) throw new Error(n + ' ' + r.status); return r.blob(); }); }))
-      .then(function (blobs) { config[key + 'Url'] = URL.createObjectURL(new Blob(blobs)); });
+  var PARTS = {"data":[["Build/WebGL.data.unityweb.part0",25165824],["Build/WebGL.data.unityweb.part1",25165824],["Build/WebGL.data.unityweb.part2",24875578]],"code":[["Build/WebGL.wasm.unityweb",10331368]]}, GZ = true;
+  var fill = document.getElementById("fill"), hint = document.getElementById("hint");
+  var total = 0, got = 0, lastByte = Date.now();
+  Object.keys(PARTS).forEach(function (k) { PARTS[k].forEach(function (p) { total += p[1]; }); });
+  function mb(n) { return (n / 1048576).toFixed(0); }
+  function show() { fill.style.width = Math.round(85 * got / total) + "%"; hint.textContent = "正在下载 " + mb(got) + " / " + mb(total) + " MB（只有第一次要下载）"; }
+  var watchdog = setInterval(function () { if (Date.now() - lastByte > 20000) hint.textContent = "网络很慢或连不上…已下载 " + mb(got) + " / " + mb(total) + " MB，可以换个网络后刷新"; }, 2000);
+  // One file, read as a stream so the bar moves; up to 3 tries.
+  function get(url, size, tries) {
+    var counted = 0;
+    return fetch(url, { cache: "force-cache" }).then(function (r) {
+      if (!r.ok) throw new Error(url + " " + r.status);
+      if (!r.body || !r.body.getReader) return r.blob().then(function (b) { got += b.size; show(); return b; });
+      var reader = r.body.getReader(), chunks = [];
+      function pump() {
+        return reader.read().then(function (x) {
+          if (x.done) return new Blob(chunks);
+          chunks.push(x.value); counted += x.value.length; got += x.value.length; lastByte = Date.now(); show();
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (e) {
+      got -= counted; show();
+      if (tries > 1) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return get(url, size, tries - 1); });
+      throw e;
+    });
+  }
+  function fetchFile(key, type) {
+    return Promise.all(PARTS[key].map(function (p) { return get(p[0], p[1], 3); })).then(function (blobs) {
+      var joined = new Blob(blobs);
+      // Unpack natively when the browser can (Safari 16.4+, Chrome 80+); otherwise Unity unpacks it itself.
+      if (!GZ || typeof DecompressionStream === "undefined") return joined;
+      return new Response(joined.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+    }).then(function (b) { config[key + "Url"] = URL.createObjectURL(type ? new Blob([b], { type: type }) : b); });
   }
   script.onload = function () {
-    Promise.all([joinParts('data'), joinParts('code')]).then(function () {
-    createUnityInstance(canvas, config, function (p) { document.getElementById("fill").style.width = Math.round(100 * p) + "%"; })
+    show();
+    Promise.all([fetchFile("data"), fetchFile("code", "application/wasm")]).then(function () {
+    clearInterval(watchdog);
+    hint.textContent = "正在启动…";
+    createUnityInstance(canvas, config, function (p) { fill.style.width = Math.round(85 + 15 * p) + "%"; })
       .then(function () { document.getElementById("loading").style.display = "none"; })
-      .catch(function (m) { var e = document.getElementById('err'); e.textContent = '加载失败：' + m; e.style.display = 'block'; });
-    }).catch(function (m) { var e = document.getElementById('err'); e.textContent = '加载失败：' + m; e.style.display = 'block'; });
+      .catch(function (m) { var e = document.getElementById('err'); e.innerHTML = '加载失败：' + String(m).replace(/</g, '&lt;') + '<br><small>多半是网络连不上 github.io：换个网络（Wi-Fi / 4G）再试，或稍后刷新。</small>'; e.style.display = 'block'; });
+    }).catch(function (m) { clearInterval(watchdog); (function (m) { var e = document.getElementById('err'); e.innerHTML = '加载失败：' + String(m).replace(/</g, '&lt;') + '<br><small>多半是网络连不上 github.io：换个网络（Wi-Fi / 4G）再试，或稍后刷新。</small>'; e.style.display = 'block'; })(m); });
   };
   document.body.appendChild(script);
 
