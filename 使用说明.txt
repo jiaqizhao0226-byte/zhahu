@@ -1,0 +1,11 @@
+诈唬牌 · 单机网页版
+
+打开网页就是你和 3 个 AI 打，不需要服务器，也不用连同一个 Wi-Fi。
+要放在网站上打开（直接双击 index.html 不行，浏览器不让本地文件加载游戏）。
+
+放到 GitHub Pages：
+  1. 新建一个仓库（Public），点「uploading an existing file」，把这个文件夹里的所有文件和 Build 文件夹拖进去（每个文件都小于 25MB，网页上传就行），提交。
+  2. 仓库 Settings → Pages → Branch 选 main、目录选 /(root)，保存。
+  3. 等一两分钟，打开 https://<你的用户名>.github.io/<仓库名>/ 就能玩。
+
+本机先试：在这个文件夹里运行  python3 -m http.server 8000 ，再打开 http://localhost:8000
