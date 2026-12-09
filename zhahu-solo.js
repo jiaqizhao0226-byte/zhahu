@@ -265,6 +265,9 @@ const RULES_BODY = `
   const ZH_DEAL_WAIT=12000,ZH_AFTER_DEAL=400;
   function zhStartA(){if(!G||!G.zhAwaitDeal||G.stage!=='ante')return;G.zhAwaitDeal=false;G.zhAStart=Date.now();startStreet('A')}
   function zhDealt(){if(G&&G.zhAwaitDeal&&G.stage==='ante')later(zhStartA,ZH_AFTER_DEAL)}
+  // 单机 快进 (the page's 「跳过这局」): only when nobody left in the hand is a player, i.e. every seat still in is a bot.
+  // The page's own skip mode then plays the rest of the hand with 15 ms steps (later), up to the result.
+  function zhSkip(){if(!G||G.result||!G.p.every(p=>p.bot||p.folded))return false;G.skip=true;render();return true}
   // Everyone looks at the two cards when the round opens, like people at a table: a bot does not speak in the
   // first round before its own look time (1.2 - 2.6 s from the round's start) has passed. Later seats have looked
   // while the others spoke, so they do not wait again.
@@ -330,7 +333,7 @@ const RULES_BODY = `
       // 边池: this seat cannot cover the call: its 跟 takes all it has (全跟) and reaches allInMult.
       shortCall:!p.folded&&G.turn===ZV&&toCall(ZV)>0&&p.chips<toCall(ZV)*rate(p),allInMult:Math.max(1,Math.round((p.startChips||0)/CFG.ANTE))}}
   return {HOOK,zhView,zhDealt,STN,startNetMatch,viewFor,netMsg,netNext,netEnd,raiseRange,raiseOptions,toCall,handName,bestIdx,
-    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,
+    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,zhSkip,
     // A seat that a bot held becomes a player's between hands (someone joined the table): same beans, same place.
     zhSeatHuman(i,name){const p=G&&G.p[i];if(!p)return;p.bot=false;p.human=true;p.remote=true;p.style=undefined;p.blindPlan=false;p.name=String(name||'').slice(0,8)||p.name},
     zhSeatBot(i){const p=G&&G.p[i];if(!p||p.bot)return;netLeft(i)},
@@ -423,6 +426,7 @@ function receive(line) {
     } else if (message.t === 'next') rules.netNext();
     else if (message.t === 'end') { if (rules.netEnd()) rules.HOOK.matchEnd(); }
     else if (message.t === 'dealt') rules.zhDealt();
+    else if (message.t === 'skip') rules.zhSkip();
     else rules.netMsg(0, message);
   } catch (error) {
     send({ t: 'error', msg: String(error && error.stack || error) });

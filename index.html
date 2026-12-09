@@ -44,19 +44,19 @@
 <script>if (/MicroMessenger|QQ\//i.test(navigator.userAgent)) document.getElementById('wx').style.display = 'block';</script>
 <div id="fshint"><span class="x">×</span>想要全屏：点 Safari 下方或地址栏旁的<b>「分享」→「添加到主屏幕」</b>，以后从桌面的「诈唬牌」图标打开，就没有地址栏了。</div>
 <script>window.ZHAHU_SOLO_ONLY = true;</script>
-<script src="zhahu-solo.js?v=4a195fa655"></script>
+<script src="zhahu-solo.js?v=c8b740654e"></script>
 <script>
   var canvas = document.getElementById("unity-canvas");
   var config = {
-    dataUrl: "Build/WebGL.data.unityweb?v=4a195fa655", frameworkUrl: "Build/WebGL.framework.js.unityweb?v=4a195fa655", codeUrl: "Build/WebGL.wasm.unityweb?v=4a195fa655",
+    dataUrl: "Build/WebGL.data.unityweb?v=c8b740654e", frameworkUrl: "Build/WebGL.framework.js.unityweb?v=c8b740654e", codeUrl: "Build/WebGL.wasm.unityweb?v=c8b740654e",
     streamingAssetsUrl: "StreamingAssets", companyName: "ZhaHu", productName: "诈唬牌", productVersion: "1.0",
     // Phones: at most 2x pixels, enough for the table and much lighter than 3x.
     devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     showBanner: function (msg, type) { if (type === 'error') { var e = document.getElementById('err'); e.textContent = msg; e.style.display = 'block'; } },
   };
   var script = document.createElement("script");
-  script.src = "Build/WebGL.loader.js?v=4a195fa655";
-  var PARTS = {"data":[["Build/WebGL.data.unityweb.part0?v=4a195fa655",25165824],["Build/WebGL.data.unityweb.part1?v=4a195fa655",25165824],["Build/WebGL.data.unityweb.part2?v=4a195fa655",24875578]],"code":[["Build/WebGL.wasm.unityweb?v=4a195fa655",10331368]]}, GZ = true;
+  script.src = "Build/WebGL.loader.js?v=c8b740654e";
+  var PARTS = {"data":[["Build/WebGL.data.unityweb.part0?v=c8b740654e",25165824],["Build/WebGL.data.unityweb.part1?v=c8b740654e",25165824],["Build/WebGL.data.unityweb.part2?v=c8b740654e",24870938]],"code":[["Build/WebGL.wasm.unityweb?v=c8b740654e",10330796]]}, GZ = true;
   var fill = document.getElementById("fill"), hint = document.getElementById("hint");
   var total = 0, got = 0, lastByte = Date.now();
   Object.keys(PARTS).forEach(function (k) { PARTS[k].forEach(function (p) { total += p[1]; }); });
@@ -102,10 +102,10 @@
       .catch(function (m) { var e = document.getElementById('err'); e.innerHTML = '加载失败：' + String(m).replace(/</g, '&lt;') + '<br><small>多半是网络连不上 github.io：换个网络（Wi-Fi / 4G）再试，或稍后刷新。</small>'; e.style.display = 'block'; });
     }).catch(function (m) { clearInterval(watchdog); (function (m) { var e = document.getElementById('err'); e.innerHTML = '加载失败：' + String(m).replace(/</g, '&lt;') + '<br><small>多半是网络连不上 github.io：换个网络（Wi-Fi / 4G）再试，或稍后刷新。</small>'; e.style.display = 'block'; })(m); });
   };
-  var CACHE = "zhahu-4a195fa655";
+  var CACHE = "zhahu-c8b740654e";
   function go() { if (go.done) return; go.done = true; document.body.appendChild(script); }
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.register("sw.js?v=4a195fa655").then(function () {
+    navigator.serviceWorker.register("sw.js?v=c8b740654e").then(function () {
       if (navigator.serviceWorker.controller) go();
       else { navigator.serviceWorker.addEventListener("controllerchange", go); setTimeout(go, 4000); }
     }).catch(go);
