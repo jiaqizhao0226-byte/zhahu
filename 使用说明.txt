@@ -8,4 +8,6 @@
   2. 仓库 Settings → Pages → Branch 选 main、目录选 /(root)，保存。
   3. 等一两分钟，打开 https://<你的用户名>.github.io/<仓库名>/ 就能玩。
 
+离线：第一次联网打开、进到牌桌后，所有文件会存在手机上（sw.js），之后没网也能打开。iPhone 从桌面图标打开时，要先联网用图标打开一次。
+
 本机先试：在这个文件夹里运行  python3 -m http.server 8000 ，再打开 http://localhost:8000
