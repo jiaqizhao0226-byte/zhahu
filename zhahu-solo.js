@@ -13,8 +13,8 @@ function require(name) {
 var R = null;
 function load(base, start) {
   if (R) return R;
-  process.env.ZAHU_BASE = String(base || 4000);
-  process.env.ZAHU_START = String(start || 3000000);
+  process.env.ZAHU_BASE = String(base || 200000);
+  process.env.ZAHU_START = String(start || 150000000);
   (function (module, exports, require, process, __dirname) {
 'use strict';
 const fs = require('node:fs');
@@ -65,8 +65,8 @@ const copy = slice(html, '/* ---------- copy ---------- */', 'const TEACH=').rep
 // The room: 底分 and the beans every seat sits down with. Defaults follow an original 高级场 with a large base score
 // (SceneInfoCfg scene 653260, 恭喜发财·步步为赢高级场: 底分 4000, for players holding 50万-300万; 百变八雀牌's own 高级场,
 // 523260, is 底分 300 with multipliers in the hundreds); Unity passes its own values (ZhaHuGame.BaseBeans / StartBeans).
-const ROOM_BASE = Math.max(1, Math.round(+process.env.ZAHU_BASE) || 4000);
-const ROOM_START = Math.max(ROOM_BASE, Math.round(+process.env.ZAHU_START) || 3000000);
+const ROOM_BASE = Math.max(1, Math.round(+process.env.ZAHU_BASE) || 200000);
+const ROOM_START = Math.max(ROOM_BASE, Math.round(+process.env.ZAHU_START) || 150000000);
 const MULT_CAP = 128;
 // 玩法: 经典, or 赖子 (the page's own 赖子（大小王）: the two jokers in the deck stand for any card, never revealed; a
 // tie in type and rank goes to the hand without a joker; no 235 吃豹子) with the cap raised to 256 倍.
