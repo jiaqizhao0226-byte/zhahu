@@ -14,7 +14,7 @@ var R = null;
 function load(base, start) {
   if (R) return R;
   process.env.ZAHU_BASE = String(base || 4000);
-  process.env.ZAHU_START = String(start || 1000000);
+  process.env.ZAHU_START = String(start || 3000000);
   (function (module, exports, require, process, __dirname) {
 'use strict';
 const fs = require('node:fs');
@@ -57,7 +57,7 @@ const copy = slice(html, '/* ---------- copy ---------- */', 'const TEACH=').rep
 // The page plays with free bet sizes into a pot (下注 / 跟注 / 加注 / 全下). This table has no bets: the room fixes
 // the base score (底分 = CFG.ANTE beans) and a hand has one table multiplier that starts at 1.
 //   加倍 / 超级加倍 / 终极加倍 = the table multiplier x2 / x4 / x8 (MULT_TIERS; at most CFG.CAP raises per round,
-//   never above MULT_CAP), so a hand walks 1 -> 2 -> 4 ... -> 64 as players raise each other
+//   never above MULT_CAP), so a hand walks 1 -> 2 -> 4 ... -> 128 as players raise each other
 //   跟 = accept the current multiplier, 不加倍 = pass, 弃牌 = give up and lose 底分 x the multiplier you last accepted
 //   暗保 = keep both cards hidden for half the current multiplier added to your own (at least 1)
 // Settlement is unchanged arithmetic (底分 x each loser's multiplier goes to the winner); only the raise sizes are
@@ -66,11 +66,11 @@ const copy = slice(html, '/* ---------- copy ---------- */', 'const TEACH=').rep
 // (SceneInfoCfg scene 653260, 恭喜发财·步步为赢高级场: 底分 4000, for players holding 50万-300万; 百变八雀牌's own 高级场,
 // 523260, is 底分 300 with multipliers in the hundreds); Unity passes its own values (ZhaHuGame.BaseBeans / StartBeans).
 const ROOM_BASE = Math.max(1, Math.round(+process.env.ZAHU_BASE) || 4000);
-const ROOM_START = Math.max(ROOM_BASE, Math.round(+process.env.ZAHU_START) || 1000000);
-const MULT_CAP = 64;
+const ROOM_START = Math.max(ROOM_BASE, Math.round(+process.env.ZAHU_START) || 3000000);
+const MULT_CAP = 128;
 // 玩法: 经典, or 赖子 (the page's own 赖子（大小王）: the two jokers in the deck stand for any card, never revealed; a
-// tie in type and rank goes to the hand without a joker; no 235 吃豹子) with the cap raised to 128 倍.
-const MODES = { classic: { name: '经典', cap: 64, joker: false }, laizi: { name: '赖子', cap: 128, joker: true } };
+// tie in type and rank goes to the hand without a joker; no 235 吃豹子) with the cap raised to 256 倍.
+const MODES = { classic: { name: '经典', cap: 128, joker: false }, laizi: { name: '赖子', cap: 256, joker: true } };
 const modeOf = m => (MODES[m] ? m : 'classic');
 // The page options a match of that 玩法 starts with (server and single-player bridge).
 const startOptions = (defaults, mode) => ({ ...defaults, suit: defaults.suitOpt, joker: MODES[modeOf(mode)].joker });
@@ -119,6 +119,14 @@ const MULT_ENGINE = [
   ["['底注','暗注','亮一张','明注','亮或保','转注','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','亮或保','加赛轮','决胜轮','开牌']"],
   ["['底注','暗注','亮一张','明注','亮或保','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','亮或保','决胜轮','开牌']"],
   ["STN.C=SLOW?'转注':'终注';", "STN.C=SLOW?'加赛轮':'决胜轮';"],
+  // 场次 and 欢乐豆 (ZhaHuRooms / the player's own beans): a seat may sit down with its own beans (seats[i].chips, the
+  // player's wallet); bots get a stake around the room's (zhBotChips). Between hands only bots top up, and they do
+  // as soon as they fall under the room's entry (zhRoom min); a player out of beans goes through the 没豆 flow in
+  // the client (爱心补助 / 推荐购豆 / 推荐场次) and comes back with zhSetChips, or leaves the table.
+  ["chips:CFG.START,cards:[],hist:[]", "chips:s.chips>0?Math.floor(s.chips):s.human?CFG.START:zhBotChips(),cards:[],hist:[]"],
+  ["startChips:CFG.START,bought:0,rebuys:0};", "startChips:0,bought:0,rebuys:0};base.startChips=base.chips;"],
+  ["if((i>0||NET!=='off')&&p.chips<CFG.ANTE){p.bought=(p.bought||0)+CFG.START-p.chips;p.rebuys=(p.rebuys||0)+1;p.chips=CFG.START;",
+   "if(NET==='off'?i>0&&p.chips<CFG.ANTE:p.bot&&!p.human&&p.chips<ZH_MIN){const nb=zhBotChips();p.bought=(p.bought||0)+nb-p.chips;p.rebuys=(p.rebuys||0)+1;p.chips=nb;"],
 ];
 const MULT_COPY = [
   // Prompt and hint for the seat being viewed (ZV), not always seat 0: several players share one table.
@@ -162,7 +170,15 @@ const RULES_BODY = `
   // (Later declarations replace the page's raiseRange / raiseOptions.)
   // The table's 玩法 and its cap (zhSetMode before startNetMatch).
   var ZH_MODE='classic',ZH_CAP=${MULT_CAP};
-  function zhSetMode(m){ZH_MODE=m==='laizi'?'laizi':'classic';ZH_CAP=ZH_MODE==='laizi'?128:${MULT_CAP}}
+  function zhSetMode(m){ZH_MODE=m==='laizi'?'laizi':'classic';ZH_CAP=ZH_MODE==='laizi'?256:${MULT_CAP}}
+  // The room (场次): 底分, the bots' usual stake and the entry (bots under it top up between hands).
+  var ZH_MIN=${ROOM_BASE};
+  function zhRoom(base,start,min){base=Math.floor(+base)||0;start=Math.floor(+start)||0;
+    if(base>0){CFG.ANTE=base;CFG.SMALL=base;CFG.BAO=base}if(start>0)CFG.START=start;ZH_MIN=Math.max(CFG.ANTE,Math.floor(+min)||0)}
+  function zhBotChips(){return Math.max(ZH_MIN,Math.round(CFG.START*(0.6+Math.random()*0.9)/1000)*1000)}
+  // A seat's beans between hands (after a 爱心补助 or a purchase): only while no hand is being played.
+  function zhSetChips(i,n){const p=G&&G.p[i];n=Math.floor(+n);if(!p||!(n>=0)||(G.hand>0&&!G.result))return false;
+    p.chips=n;if(!G.result)p.startChips=n;render();return true}
   function zhT(){return(G.tb||CFG.ANTE)+G.curBet}
   function zhMult(){return Math.round(zhT()/CFG.ANTE)}
   const ZH_TIERS=${JSON.stringify(MULT_TIERS)};
@@ -333,7 +349,7 @@ const RULES_BODY = `
       // 边池: this seat cannot cover the call: its 跟 takes all it has (全跟) and reaches allInMult.
       shortCall:!p.folded&&G.turn===ZV&&toCall(ZV)>0&&p.chips<toCall(ZV)*rate(p),allInMult:Math.max(1,Math.round((p.startChips||0)/CFG.ANTE))}}
   return {HOOK,zhView,zhDealt,STN,startNetMatch,viewFor,netMsg,netNext,netEnd,raiseRange,raiseOptions,toCall,handName,bestIdx,
-    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,zhSkip,
+    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,zhSkip,zhRoom,zhSetChips,
     // A seat that a bot held becomes a player's between hands (someone joined the table): same beans, same place.
     zhSeatHuman(i,name){const p=G&&G.p[i];if(!p)return;p.bot=false;p.human=true;p.remote=true;p.style=undefined;p.blindPlan=false;p.name=String(name||'').slice(0,8)||p.name},
     zhSeatBot(i){const p=G&&G.p[i];if(!p||p.bot)return;netLeft(i)},
@@ -420,10 +436,13 @@ function receive(line) {
       var count = Math.max(2, Math.min(8, Math.trunc(message.n) || 4));
       rules.stop();
       rules.zhSetMode(X.modeOf(message.mode));
-      var seats = [{ human: true, name: '你' }];
+      // 场次 (base / start / min) and your own beans (chips), as in bridge.cjs.
+      rules.zhRoom(message.base, message.start, message.min);
+      var seats = [{ human: true, name: '你', chips: message.chips }];
       for (var i = 1; i < count; i++) seats.push({ who: i });
       rules.startNetMatch(X.startOptions(X.defaults, message.mode), seats);
-    } else if (message.t === 'next') rules.netNext();
+    } else if (message.t === 'beans') rules.zhSetChips(0, message.n);
+    else if (message.t === 'next') rules.netNext();
     else if (message.t === 'end') { if (rules.netEnd()) rules.HOOK.matchEnd(); }
     else if (message.t === 'dealt') rules.zhDealt();
     else if (message.t === 'skip') rules.zhSkip();
