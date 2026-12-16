@@ -179,6 +179,10 @@ const RULES_BODY = `
   // A seat's beans between hands (after a 爱心补助 or a purchase): only while no hand is being played.
   function zhSetChips(i,n){const p=G&&G.p[i];n=Math.floor(+n);if(!p||!(n>=0)||(G.hand>0&&!G.result))return false;
     p.chips=n;if(!G.result)p.startChips=n;render();return true}
+  // 局内破产 (your turn, the call is more than you have): beans from 爱心补助 / 买豆 come onto the table at once.
+  // They count as beans you sat down with, so this hand's result (startChips - chips) is unchanged by them.
+  function zhTopUp(i,n){const p=G&&G.p[i];n=Math.floor(+n);if(!p||!(n>0)||G.result)return false;
+    p.chips+=n;p.startChips=(p.startChips||0)+n;render();return true}
   function zhT(){return(G.tb||CFG.ANTE)+G.curBet}
   function zhMult(){return Math.round(zhT()/CFG.ANTE)}
   const ZH_TIERS=${JSON.stringify(MULT_TIERS)};
@@ -349,7 +353,7 @@ const RULES_BODY = `
       // 边池: this seat cannot cover the call: its 跟 takes all it has (全跟) and reaches allInMult.
       shortCall:!p.folded&&G.turn===ZV&&toCall(ZV)>0&&p.chips<toCall(ZV)*rate(p),allInMult:Math.max(1,Math.round((p.startChips||0)/CFG.ANTE))}}
   return {HOOK,zhView,zhDealt,STN,startNetMatch,viewFor,netMsg,netNext,netEnd,raiseRange,raiseOptions,toCall,handName,bestIdx,
-    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,zhSkip,zhRoom,zhSetChips,
+    netLeft,netBack,setViewer(v){ZV=v},zhSetMode,zhSkip,zhRoom,zhSetChips,zhTopUp,
     // A seat that a bot held becomes a player's between hands (someone joined the table): same beans, same place.
     zhSeatHuman(i,name){const p=G&&G.p[i];if(!p)return;p.bot=false;p.human=true;p.remote=true;p.style=undefined;p.blindPlan=false;p.name=String(name||'').slice(0,8)||p.name},
     zhSeatBot(i){const p=G&&G.p[i];if(!p||p.bot)return;netLeft(i)},
@@ -442,6 +446,7 @@ function receive(line) {
       for (var i = 1; i < count; i++) seats.push({ who: i });
       rules.startNetMatch(X.startOptions(X.defaults, message.mode), seats);
     } else if (message.t === 'beans') rules.zhSetChips(0, message.n);
+    else if (message.t === 'topup') rules.zhTopUp(0, message.n);   // 局内破产: 补助 / 买豆 during the hand
     else if (message.t === 'next') rules.netNext();
     else if (message.t === 'end') { if (rules.netEnd()) rules.HOOK.matchEnd(); }
     else if (message.t === 'dealt') rules.zhDealt();
