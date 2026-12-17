@@ -109,6 +109,9 @@ const MULT_ENGINE = [
   ["bubble(i,`${p.looked?'加注':'闷加'} ${x}`,'amber')", "bubble(i,zhTier(zhT()/(zhT()-x))+' '+zhMult()+' 倍','amber')"],
    ["G.msg='这一轮下注结束'", "G.msg='这一轮结束'"],
   ["G.msg='没人还能下注，直接进入下一步'", "G.msg='没人还能加倍，直接进入下一步'"],
+  // 封顶 (2026-12-17): once the table multiplier has reached the cap and everyone has answered it (跟 or 弃牌), no
+  // later round can change anything but who folds, so the hand goes straight to 开牌 (every card turned over).
+  ["function endStreet(){", "function endStreet(){if(zhCapped())return zhCapShow();"],
   ["`${rebuy.join('、')}补充了筹码`:`发牌，每人下底注 ${CFG.ANTE}`", "`${rebuy.join('、')}补充了欢乐豆`:'发牌，本局从 1 倍开始'"],
   ["'其他人都弃牌了，底池归你'", "'其他人都弃牌了，这一局你赢'"],
   ["`其他人都弃牌了，${nm(W[0])}拿下底池`", "`其他人都弃牌了，${nm(W[0])}赢下这一局`"],
@@ -185,6 +188,8 @@ const RULES_BODY = `
     p.chips+=n;p.startChips=(p.startChips||0)+n;render();return true}
   function zhT(){return(G.tb||CFG.ANTE)+G.curBet}
   function zhMult(){return Math.round(zhT()/CFG.ANTE)}
+  function zhCapped(){return G.stage!=='ante'&&zhMult()>=ZH_CAP&&live().length>1}
+  function zhCapShow(){G.turn=-1;G.msgKind='event';G.msg='已到 '+ZH_CAP+' 倍封顶，直接开牌';render();later(showdown,1200)}
   const ZH_TIERS=${JSON.stringify(MULT_TIERS)};
   function zhTier(k){const t=ZH_TIERS.find(t=>Math.abs(t[0]-k)<.01);return t?t[1]:'加倍'}
   function raiseRange(i){
