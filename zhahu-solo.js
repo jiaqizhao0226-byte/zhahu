@@ -59,7 +59,8 @@ const copy = slice(html, '/* ---------- copy ---------- */', 'const TEACH=').rep
 //   加倍 / 超级加倍 / 终极加倍 = the table multiplier x2 / x4 / x8 (MULT_TIERS; at most CFG.CAP raises per round,
 //   never above MULT_CAP), so a hand walks 1 -> 2 -> 4 ... -> 128 as players raise each other
 //   跟 = accept the current multiplier, 不加倍 = pass, 弃牌 = give up and lose 底分 x the multiplier you last accepted
-//   暗保 = keep both cards hidden for half the current multiplier added to your own (at least 1)
+//   暗保 is gone (2026-12-17): every seat must show a card in both reveal rounds (亮一张, 再亮一张). The only seat
+//   that shows nothing is one whose cards left to show are all jokers (赖子 are never shown): 「不亮」.
 // Settlement is unchanged arithmetic (底分 x each loser's multiplier goes to the winner); only the raise sizes are
 // fixed and the wording changed. Engine patches fail loudly if the page's source no longer has the marker.
 // The room: 底分 and the beans every seat sits down with. Defaults follow an original 高级场 with a large base score
@@ -112,15 +113,21 @@ const MULT_ENGINE = [
   // 封顶 (2026-12-17): once the table multiplier has reached the cap and everyone has answered it (跟 or 弃牌), no
   // later round can change anything but who folds, so the hand goes straight to 开牌 (every card turned over).
   ["function endStreet(){", "function endStreet(){if(zhCapped())return zhCapShow();"],
+  // No 暗保 (2026-12-17): the second reveal round is 「再亮一张」 for everyone. The bots never choose it, a player's
+  // 暗保 (button, or a remote seat's {bao}) is refused.
+  ["const cost=G.baoCost,canBao=a.chips>=cost;", "const cost=G.baoCost,canBao=false;"],
+  ["const canBao=a.chips>=G.baoCost;", "const canBao=false;"],
+  ["const bao=kind==='bao';if(!bao&&G.pick==null)return;", "if(kind==='bao')return;const bao=false;if(G.pick==null)return;"],
+  ["if(m.bao){if(G.stage==='R2'&&p.chips>=G.baoCost)p.choice='bao';else return}", "if(m.bao)return;"],
   ["`${rebuy.join('、')}补充了筹码`:`发牌，每人下底注 ${CFG.ANTE}`", "`${rebuy.join('、')}补充了欢乐豆`:'发牌，本局从 1 倍开始'"],
   ["'其他人都弃牌了，底池归你'", "'其他人都弃牌了，这一局你赢'"],
   ["`其他人都弃牌了，${nm(W[0])}拿下底池`", "`其他人都弃牌了，${nm(W[0])}赢下这一局`"],
   ["，平分底池`", "，平分这一局`"],
   ["赢下底池`", "赢下这一局`"],
   // Round names (result panel, table line).
-  ["const STN={A:'暗注',R1:'亮一张',B:'明注',R2:'亮或保',C:'终注',D:'终注'};", "const STN={A:'暗牌轮',R1:'亮一张',B:'明牌轮',R2:'亮或保',C:'决胜轮',D:'决胜轮'};"],
-  ["['底注','暗注','亮一张','明注','亮或保','转注','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','亮或保','加赛轮','决胜轮','开牌']"],
-  ["['底注','暗注','亮一张','明注','亮或保','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','亮或保','决胜轮','开牌']"],
+  ["const STN={A:'暗注',R1:'亮一张',B:'明注',R2:'亮或保',C:'终注',D:'终注'};", "const STN={A:'暗牌轮',R1:'亮一张',B:'明牌轮',R2:'再亮一张',C:'决胜轮',D:'决胜轮'};"],
+  ["['底注','暗注','亮一张','明注','亮或保','转注','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','再亮一张','加赛轮','决胜轮','开牌']"],
+  ["['底注','暗注','亮一张','明注','亮或保','终注','开牌']", "['开局','暗牌轮','亮一张','明牌轮','再亮一张','决胜轮','开牌']"],
   ["STN.C=SLOW?'转注':'终注';", "STN.C=SLOW?'加赛轮':'决胜轮';"],
   // 场次 and 欢乐豆 (ZhaHuRooms / the player's own beans): a seat may sit down with its own beans (seats[i].chips, the
   // player's wallet); bots get a stake around the room's (zhBotChips). Between hands only bots top up, and they do
@@ -137,8 +144,8 @@ const MULT_COPY = [
   ['if(G.turn>0)return', 'if(G.turn>=0&&G.turn!==ZV)return'],
   ['const h=G.p[0];', 'const h=G.p[ZV];'],
   ['knownIdx(0)', 'knownIdx(ZV)'],
-   ["`${got}再亮一张，或者花 ${G.baoCost} 暗保`", "`${got}再亮一张，或暗保（+${Math.round(G.baoCost/CFG.ANTE)} 倍）`"],
-  ["`${dealt}盲翻一张，或者花 ${G.baoCost} 暗保`", "`${dealt}盲翻一张，或暗保（+${Math.round(G.baoCost/CFG.ANTE)} 倍）`"],
+   ["`${got}再亮一张，或者花 ${G.baoCost} 暗保`", "`${got}再亮一张`"],
+  ["`${dealt}盲翻一张，或者花 ${G.baoCost} 暗保`", "`${dealt}盲翻一张`"],
   ["'看过前两张了。下小注，或者过牌'", "'看过前两张了。可以加倍，也可以不加倍'"],
   ["'还没看牌。闷着下注只花一半'", "'还没看牌'"],
   ["'你的明牌最大，你先说话。下完这轮就开牌'", "'你的明牌最大，你先说话。这轮结束就开牌'"],
