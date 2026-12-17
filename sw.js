@@ -1,5 +1,5 @@
-// 诈唬牌 单机：离线缓存（由 Server/make-solo-web.cjs 生成，别手改）。版本 4eb2caea4e
-var CACHE = "zhahu-4eb2caea4e";
+// 诈唬牌 单机：离线缓存（由 Server/make-solo-web.cjs 生成，别手改）。版本 a8329c0d55
+var CACHE = "zhahu-a8329c0d55";
 var SHELL = ["./", "./manifest.json", "./icon-180.png", "./icon-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).catch(function () {}));
