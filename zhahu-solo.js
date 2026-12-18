@@ -186,7 +186,8 @@ const RULES_BODY = `
   // (Later declarations replace the page's raiseRange / raiseOptions.)
   // The table's 玩法 and its cap (zhSetMode before startNetMatch).
   var ZH_MODE='classic',ZH_CAP=${MULT_CAP};
-  function zhSetMode(m){ZH_MODE=m==='laizi'?'laizi':'classic';ZH_CAP=ZH_MODE==='laizi'?256:${MULT_CAP}}
+  // cap (好友牌桌, 2026-12-18): 64 / 128 / 256 chosen apart from 赖子; otherwise the mode's own (经典 128, 赖子 256).
+  function zhSetMode(m,cap){ZH_MODE=m==='laizi'?'laizi':'classic';ZH_CAP=[64,128,256].indexOf(+cap)>=0?+cap:ZH_MODE==='laizi'?256:${MULT_CAP}}
   // The room (场次): 底分, the bots' usual stake and the entry (bots under it top up between hands).
   var ZH_MIN=${ROOM_BASE};
   function zhRoom(base,start,min){base=Math.floor(+base)||0;start=Math.floor(+start)||0;
