@@ -76,11 +76,12 @@ const ROOM_BASE = Math.max(1, Math.round(+process.env.ZAHU_BASE) || 200000);
 const ROOM_START = Math.max(ROOM_BASE, Math.round(+process.env.ZAHU_START) || 150000000);
 const MULT_CAP = 128;
 // 玩法: 经典, or 赖子 (the page's own 赖子（大小王）: the two jokers in the deck stand for any card, never revealed; a
-// tie in type and rank goes to the hand without a joker; no 235 吃豹子) with the cap raised to 256 倍.
+// tie in type and rank goes to the hand without a joker) with the cap raised to 256 倍. Neither 玩法 uses 235 吃豹子.
 const MODES = { classic: { name: '经典', cap: 128, joker: false }, laizi: { name: '赖子', cap: 256, joker: true } };
 const modeOf = m => (MODES[m] ? m : 'classic');
 // The page options a match of that 玩法 starts with (server and single-player bridge).
-const startOptions = (defaults, mode) => ({ ...defaults, suit: defaults.suitOpt, joker: MODES[modeOf(mode)].joker });
+// 235 吃豹子 is off in both 玩法 (2026-12-21): one rule set for 经典 and 赖子, 豹子 is always the top hand.
+const startOptions = (defaults, mode) => ({ ...defaults, r235: false, suit: defaults.suitOpt, joker: MODES[modeOf(mode)].joker });
 const MULT_TIERS = [[2, '加倍'], [4, '超级加倍'], [8, '终极加倍']];
 const swap = (text, from, to) => {
   if (!text.includes(from)) throw new Error('倍数模式: marker not found: ' + from.slice(0, 60));
@@ -178,6 +179,44 @@ const zhClean = text => {
   for (const [from, to] of CLEAN) out = out.replace(from, to);
   if (BANNED.test(out)) process.stderr.write('倍数模式: banned word in table text: ' + out + '\n');
   return out;
+};
+// 牌桌中央的状态文案 (2026-12-18): the page's long explanatory lines, shortened to 欢乐斗地主's own table voice —
+// 「请…」 when it is up to you, 「等待…」 while others act, a few words for what just happened. Applied last, to
+// msg and prompt only (the hint under your cards and the event log keep their own wording). Unmatched lines pass as they are.
+const ZH_TIPS = [
+  // Your move.
+  [/^选一张亮(?:出|给大家看)，所有人同时翻开.*$/, '请选一张牌亮出'],
+  [/^你还没看牌：点一张盲翻，或者先看牌$/, '请先看牌，或盲翻一张'],
+  [/^.*再亮一张$/, '请再选一张牌亮出'],
+  [/^.*盲翻一张$/, '请盲翻一张'],
+  [/^看过前两张了。.*$/, '轮到你，请选择是否加倍'],
+  [/^还没看牌$/, '轮到你了'],
+  [/^你的明牌最大，你先说话.*$/, '你明牌最大，请先说话'],
+  [/^最后一轮，结束就开牌$/, '最后一轮，轮到你了'],
+  [/^这轮结束发第四张$/, '轮到你了'],
+  // Waiting for others.
+  [/^你已选好，等其他人亮牌…$/, '等待其他玩家亮牌…'],
+  [/^等其他人选好…$/, '等待其他玩家亮牌…'],
+  [/^他们在亮牌$/, '其他玩家亮牌中…'],
+  [/^你已弃牌，看他们打完$/, '你已弃牌，等待本局结束'],
+  [/^(.+)的明牌最大，先说话$/, '$1明牌最大，先说话'],
+  [/^(.+)在想…$/, '等待$1操作…'],
+  // What just happened.
+  [/^这一轮结束$/, '本轮结束'],
+  [/^没人还能加倍，直接进入下一步$/, '无人可加倍，进入下一轮'],
+  [/^已到 (\d+) 倍封顶，直接开牌$/, '已达 $1 倍封顶，直接开牌'],
+  [/^发牌，本局从 1 倍开始$/, '发牌，本局 1 倍起'],
+  [/^其他人都弃牌了，这一局你赢$/, '其他人都弃牌，你赢了'],
+  [/^其他人都弃牌了，(.+)赢下这一局$/, '其他人都弃牌，$1获胜'],
+  [/^(.+)弃牌了$/, '$1弃牌'],
+  [/^第四张发下来了$/, '发第四张'],
+  [/^大家同时翻开$/, '同时亮牌'],
+  [/^都亮出来了.*$/, '亮牌完成'],
+];
+const zhTip = text => {
+  if (typeof text !== 'string' || !text) return text;
+  for (const [from, to] of ZH_TIPS) if (from.test(text)) return text.replace(from, to);
+  return text;
 };
 const RULES_BODY = `
   // ZV: the seat whose view is being built (viewFor below); the table copy and the badge read the cards of ZV.
@@ -411,6 +450,7 @@ function view(rules, v) {
     }
     // 倍数模式: no betting words on the table, whatever the page's text says.
     for (const key of ['msg', 'prompt', 'hint']) view[key] = zhClean(view[key]);
+    for (const key of ['msg', 'prompt']) view[key] = zhTip(view[key]);
     for (const e of view.events || []) e.text = zhClean(e.text);
     for (const h of view.hands || []) { h.name = zhClean(h.name); h.fold = zhClean(h.fold); }
     view.steps = (view.steps || []).map(zhClean);
