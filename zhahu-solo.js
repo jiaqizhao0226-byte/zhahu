@@ -62,8 +62,8 @@ const copy = slice(html, '/* ---------- copy ---------- */', 'const TEACH=').rep
 // ---------- 倍数模式 (multiplier presentation of the same rules) ----------
 // The page plays with free bet sizes into a pot (下注 / 跟注 / 加注 / 全下). This table has no bets: the room fixes
 // the base score (底分 = CFG.ANTE beans) and a hand has one table multiplier that starts at 1.
-//   加倍 / 超级加倍 / 终极加倍 = the table multiplier x2 / x4 / x8 (MULT_TIERS; at most CFG.CAP raises per round,
-//   never above MULT_CAP), so a hand walks 1 -> 2 -> 4 ... -> 128 as players raise each other
+//   加倍 / 超级加倍 / 终极加倍 = the table multiplier x2 / x4 / x8 (MULT_TIERS; as in no-limit 德扑 there is no
+//   count of raises per round, only the cap and your own beans stop them), so a hand walks 1 -> 2 -> 4 ... -> 128 as players raise each other
 //   跟 = accept the current multiplier, 不加倍 = pass, 弃牌 = give up and lose 底分 x the multiplier you last accepted
 //   暗保 is gone (2026-12-17): every seat must show a card in both reveal rounds (亮一张, 再亮一张). The only seat
 //   that shows nothing is one whose cards left to show are all jokers (赖子 are never shown): 「不亮」.
@@ -119,7 +119,7 @@ const MULT_ENGINE = [
   ["G.msg='没人还能下注，直接进入下一步'", "G.msg='没人还能加倍，直接进入下一步'"],
   // 封顶 (2026-12-17): once the table multiplier has reached the cap and everyone has answered it (跟 or 弃牌), no
   // later round can change anything but who folds, so the hand goes straight to 开牌 (every card turned over).
-  ["function endStreet(){", "function endStreet(){if(zhCapped())return zhCapShow();"],
+  ["function endStreet(){", "function endStreet(){if(zhCapped()||zhStuck())return zhCapShow();"],
   // No 暗保 (2026-12-17): the second reveal round is 「再亮一张」 for everyone. The bots never choose it, a player's
   // 暗保 (button, or a remote seat's {bao}) is refused.
   ["const cost=G.baoCost,canBao=a.chips>=cost;", "const cost=G.baoCost,canBao=false;"],
@@ -242,24 +242,31 @@ const RULES_BODY = `
   function zhT(){return(G.tb||CFG.ANTE)+G.curBet}
   function zhMult(){return Math.round(zhT()/CFG.ANTE)}
   function zhCapped(){return G.stage!=='ante'&&zhMult()>=ZH_CAP&&live().length>1}
-  function zhCapShow(){G.turn=-1;G.msgKind='event';G.msg='已到 '+ZH_CAP+' 倍封顶，直接开牌';render();later(showdown,1200)}
+  // Under the cap, but nobody still in can 加倍 any more (2026-12-22): no one has the beans for it, or everyone else
+  // has already put all theirs in (全跟). No later round can change anything, so 开牌 at once, as at the cap (before:
+  // another round with only 弃牌 / 不加倍 to press). Same conditions as maxRaise at the start of a round.
+  function zhStuck(){const T=zhT(),L=live();return G.stage!=='ante'&&L.length>1&&
+    !L.some(i=>Math.floor(G.p[i].chips/10)*10>=T&&L.some(j=>j!==i&&G.p[j].chips>=CFG.ANTE))}
+  function zhCapShow(){G.turn=-1;G.msgKind='event';G.msg=zhCapped()?'已到 '+ZH_CAP+' 倍封顶，直接开牌':'欢乐豆不够再加倍，直接开牌';render();later(showdown,1200)}
   const ZH_TIERS=${JSON.stringify(MULT_TIERS)};
   function zhTier(k){const t=ZH_TIERS.find(t=>Math.abs(t[0]-k)<.01);return t?t[1]:'加倍'}
   function raiseRange(i){
-    if(G.raises>=CFG.CAP)return null;
+    // As in no-limit 德扑 (2026-12-22): no limit on how many times a round is raised (the page's CFG.CAP, 3, is not
+    // used). Nobody raises twice in a row, and every raise at least doubles the table, so the cap ends it.
     const mx=maxRaise(i),T=zhT(),xs=ZH_TIERS.map(t=>(t[0]-1)*T).filter(x=>x<=mx&&T+x<=ZH_CAP*CFG.ANTE);
     return xs.length?{min:xs[0],max:xs[xs.length-1],fixed:true,xs}:null;
   }
-  // 边池: a raise is limited by your own beans and by the opponent who could answer it (the largest stack still in),
-  // not by the shortest one. Whoever cannot cover a raise calls with what is left (全跟) and stays in for the pots
-  // it paid into. (Replaces the page's maxRaise, which capped everyone at the shortest stack: no side pots.)
+  // 边池: a raise is limited by your own beans only (2026-12-22, as in the original's other 玩法: 加倍 is never refused
+  // because someone else is short, the payout is cut at what they hold). Whoever cannot cover it calls with what is
+  // left (全跟), loses at most that, and stays in for the pots it paid into; what nobody matched goes back to the
+  // raiser (zhSettle). There must be someone left to answer it: another seat with at least 1 倍 (底分) to put in.
+  // (Replaces the page's maxRaise, which capped everyone at the shortest stack: no side pots.)
   function maxRaise(i){
     const me=G.p[i];const m=Math.floor(me.chips/rate(me))-toCall(i);
-    let other=-Infinity;
-    for(const j of live()){if(j===i)continue;const p=G.p[j];if(p.chips<=0)continue;other=Math.max(other,Math.floor(p.chips/rate(p))-(G.curBet-p.eff))}
-    if(other===-Infinity)return 0;
-    return Math.floor(Math.min(m,other)/10)*10;
+    return zhOthersLeft(i)>=CFG.ANTE?Math.floor(m/10)*10:0;
   }
+  // The most any other seat still in could put in on top of the current bet.
+  function zhOthersLeft(i){let r=0;for(const j of live()){if(j===i)continue;const p=G.p[j];r=Math.max(r,Math.floor(p.chips/rate(p))-(G.curBet-p.eff))}return r}
   // Pays the hand out pot by pot, as side pots in 德扑: each spend level makes a pot of everyone's beans up to that
   // level; only the seats still in that put in at least that much can win it (the best hand among them; a tie
   // splits it). Beans no other seat still in matched go back (a pot only their owner is in). Returns the winners,
@@ -358,7 +365,14 @@ const RULES_BODY = `
     }
     if(a.policy!=='new'||!a.looked||canCmp(i))return aiActPage(i);
     const sty=STYLES[a.style],tc=toCall(i),L=live().length,M=zhMult(),last=G.stage===LAST();
-    const e=equityW(i,G.n>2?450:800,sty.trust),opts=raiseOptions(i),r=rnd(),po=tc/(G.pot+tc);
+    // Short of beans on either side: a tier above the first one that already takes everything the others have left
+    // wins nothing more, so a bot does not pick it; and a call that takes the bot's last beans (全跟) is weighed by
+    // what it costs and the part of the pot it can win, not by the full call.
+    const left=zhOthersLeft(i),all=raiseOptions(i),full=all.findIndex(o=>o.x>=left),opts=full<0?all:all.slice(0,full+1);
+    const c=Math.min(tc,a.chips),lvl=(a.inv||0)+c,win=c<tc?G.p.reduce((t,p)=>t+Math.min(p.inv||0,lvl),0):G.pot;
+    const e=equityW(i,G.n>2?450:800,sty.trust),r=rnd(),po=c/(win+c);
+    // Someone who can only 全跟 for less than one more 加倍 has little to lose by staying: bluffs work less often.
+    const thin=left<zhT()?.4:1;
     const others=live().filter(j=>j!==i),fr=others.reduce((t,j)=>t+foldRate(j),0)/Math.max(1,others.length);
     const bluffMul=Math.max(.4,Math.min(2.2,fr/.4)),sc=scare(i);
     // (The base lines below were tested against shifted values, ±.05 / ±.06 / ±.03, bluffs x0.4 and x1.8, over
@@ -377,7 +391,7 @@ const RULES_BODY = `
     if(tc===0){
       if(sty.slow&&e>strongT&&!last&&r<sty.slow)return go('check');
       if(opts.length&&e>valueT&&r<.55+ZH.rp+.4*sty.aggr)return go('raise',zhPick(opts,e>=nutsT?'nuts':e>=strongT?'strong':'value',sty,M));
-      const bp=ZH.bl*({A:.05,B:.09,C:.12}[G.stage]||.1)*(1+1.5*sc)*sty.bluff*bluffMul/Math.pow(L-1,1.2);
+      const bp=ZH.bl*({A:.05,B:.09,C:.12}[G.stage]||.1)*(1+1.5*sc)*sty.bluff*bluffMul*thin/Math.pow(L-1,1.2);
       if(opts.length&&e<valueT&&r<bp)return go('raise',zhPick(opts,'bluff',sty,M));
       return go('check');
     }
@@ -386,7 +400,7 @@ const RULES_BODY = `
     // Last round, all four cards seen, bottom 30 %: nothing to show down, so call never.
     const air=last&&knownIdx(i).length===HN&&PCTH[hscore(a.cards)]<.3;
     if(!air&&e>=need&&e>.02)return go('call');
-    if(opts.length&&!last&&r<.04*sty.bluff*(1+sc)/Math.pow(L-1,1.5))return go('raise',zhPick(opts,'bluff',sty,M));
+    if(opts.length&&!last&&r<.04*thin*sty.bluff*(1+sc)/Math.pow(L-1,1.5))return go('raise',zhPick(opts,'bluff',sty,M));
     return go('fold');
   }
   // Bots take a moment before they start thinking, like a person noticing it is their turn. With the delays in
@@ -403,7 +417,7 @@ const RULES_BODY = `
     return c===5?'baozi':c===4?'shunjin':isFlC(c)?'jinhua':isStC(c)?'shunzi':c===1?'duizi':'gaopai'}
   function zhView(){const p=G.p[ZV],kn=knownIdx(ZV);
     return{prompt:G.msgKind==='prompt'?detok(zhMsgFor(G.msgStart),ZV):'',hint:G.stage==='ante'?'':hintText(),badge:zhBadge(),pickable:zhPickable(),
-      selfBest:HN===4&&kn.length===HN?bestIdx(p.cards):[],steps:STEPS.slice(),stageIndex:sIdx(G.stage),cap:CFG.CAP,
+      selfBest:HN===4&&kn.length===HN?bestIdx(p.cards):[],steps:STEPS.slice(),stageIndex:sIdx(G.stage),
       // 倍数模式: table multiplier, its cap, 底分 in beans, 暗保's extra multiplier, and what each seat has accepted
       // so far (底分 x this is what the seat loses if it does not win).
       mult:G.stage==='ante'?1:zhMult(),capMult:ZH_CAP,mode:ZH_MODE,baseBeans:CFG.ANTE,startBeans:CFG.START,baoX:Math.round((G.baoCost||0)/CFG.ANTE),
