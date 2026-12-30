@@ -175,9 +175,13 @@ const AI = (function () { const module = {}, require = () => E;
   const may = (S, t) => can(S.cur, t);
   // Probabilities [fold, stay, x2, x4, x8]. st: personality { fold, up, bluff }. fold bends only a close call (a power, not a
   // factor: a sure fold and a sure call stay sure); trust, the same for a raise by the human; up / bluff are factors.
+  // late [bluff, up]: what the small raise grows by with every round (learnt play is quiet in the last two), for a weak hand up to
+  // BLUFF at most. stay: this share of the folds with a fair hand facing x2 are calls, half of it facing x4, none above (too dear).
+  const BLUFF = .3;
   function probs(S, i, b, st, trust) {
-    const v = sees(S, i), f = facing(S, i), k = (v.pat + bidx(S.r, b, v.my, S.acc[i], f, v.opp, v.k)) * 4, B = P[S.ev].b, m = st ? b < 5 ? st.bluff : st.up : 1;
-    const z = f ? (B[k] / 250) ** (1 / ((st ? st.fold : 1) * (trust || 1)) ** 2) : 0, u = [0, 1, 2].map(t => may(S, t) ? B[k + 1 + t] / 250 * m : 0), s = u[0] + u[1] + u[2], d = Math.max(1, s);
+    const v = sees(S, i), f = facing(S, i), k = (v.pat + bidx(S.r, b, v.my, S.acc[i], f, v.opp, v.k)) * 4, B = P[S.ev].b, m = st ? b < 5 ? st.bluff : st.up : 1, l = st && st.late ? st.late[b < 5 ? 0 : 1] ** S.r : 1;
+    const z = f ? (B[k] / 250) ** (1 / ((st ? st.fold : 1) * (trust || 1)) ** 2) * (st && st.stay && b > 3 && f < 3 ? 1 - st.stay / f : 1) : 0, more = v => l > 1 && b < 5 ? Math.max(v, Math.min(BLUFF, v * l)) : v * l;
+    const u = [0, 1, 2].map(t => may(S, t) ? t ? B[k + 1 + t] / 250 * m : more(B[k + 1] / 250 * m) : 0), s = u[0] + u[1] + u[2], d = Math.max(1, s);
     return [z, (1 - z) * Math.max(0, 1 - s), ...u.map(q => (1 - z) * q / d)];
   }
   const A = { P, NB, Q, NS, NR, NW, NF, TIERS, can, may, facing, bidx, ridx, widx, bucket, sees, probs };
@@ -193,7 +197,8 @@ for (const e in POLICIES) { let p; const u = s => Uint8Array.from(atob(s), c => 
 // StreamingAssets/Rules/zhahu-rules.cjs by build.cjs.
 const N = 4, TURN_MS = 30000, GIVE_MS = 45000, DRAW_MS = 15000, AFTER_DEAL = 400, DEAL_WAIT = 25000;
 const NAMES = ['你', '七号', '小罗', '阿飞'];
-const STY = [null, { fold: .88, up: 1.1, bluff: 1.25 }, { fold: 1, up: .85, bluff: 1 }, { fold: 1.12, up: 1, bluff: .6 }];
+// Three tempers: 七号 bluffs and likes to come along, 小罗 is in between, 阿飞 is careful and mostly has it when raising. Checked with Tools54/bot_styles.cjs.
+const STY = [null, { fold: .85, up: 1.15, bluff: 1.9, late: [2.2, 1.6], stay: .5 }, { fold: .97, up: 1, bluff: 1.1, late: [2, 1.5], stay: .3 }, { fold: 1.1, up: .95, bluff: .5, late: [1.5, 1.4], stay: .1 }];
 const EVENTS = {
   none: ['普通局', '没有特殊玩法，五张挑四张比大小'],
   gap: ['隔张成顺', '79JK 也算顺子，7799 也算连对'],
