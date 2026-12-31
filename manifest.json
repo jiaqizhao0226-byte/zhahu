@@ -1,6 +1,6 @@
 {
-  "name": "诈唬牌 · 五选四",
-  "short_name": "诈唬牌五选四",
+  "name": "五选四",
+  "short_name": "五选四",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
